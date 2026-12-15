@@ -17,6 +17,30 @@ jobs:
     env:
       WORK: /mnt/mi9t-build
     steps:
+      - name: Free unused runner disk space
+        run: |
+          set -euo pipefail
+          echo "Disk before cleanup:"
+          df -h /
+          # These are preinstalled toolchains not used by this ARM64 Linux build.
+          sudo rm -rf \
+            /usr/local/lib/android \
+            /usr/share/dotnet \
+            /opt/ghc \
+            /usr/local/share/boost \
+            /usr/local/.ghcup \
+            /usr/share/swift \
+            /usr/local/share/chromium
+          sudo apt-get clean
+          sudo rm -rf /var/lib/apt/lists/*
+          echo "Disk after cleanup:"
+          df -h /
+          available_gb=$(df -BG --output=avail / | tail -n 1 | tr -dc '0-9')
+          if [ "$available_gb" -lt 20 ]; then
+            echo "::error::Only ${available_gb} GB available after cleanup; need at least 20 GB before building."
+            exit 1
+          fi
+
       - name: Checkout upstream Mi 9T sources
         uses: actions/checkout@v7
         with:
@@ -26,13 +50,17 @@ jobs:
 
       - name: Install build dependencies
         run: |
+          set -euo pipefail
           df -h / /mnt
           sudo apt-get update -qq
           sudo apt-get install -y -qq build-essential gcc-aarch64-linux-gnu bc bison flex libssl-dev \
             libelf-dev git python3 debootstrap qemu-user-static binfmt-support \
             e2fsprogs dosfstools mtools openssl curl libgnutls28-dev \
             python3-setuptools python3-pyelftools swig
+          sudo apt-get clean
           sudo install -d -o "$USER" "$WORK"
+          echo "Disk after dependencies:"
+          df -h / /mnt
 
       - name: Build device kernel
         working-directory: source
@@ -40,6 +68,8 @@ jobs:
           set -euo pipefail
           scripts/build/build-kernel.sh
           test -s "$WORK/kernel-fix.tar.gz"
+          echo "Disk after kernel build:"
+          df -h / /mnt
 
       - name: Build Ubuntu GNOME image
         working-directory: source
@@ -49,6 +79,8 @@ jobs:
           set -euo pipefail
           sudo -E KERNEL_TGZ="$WORK/kernel-fix.tar.gz" WORK=/mnt/mi9t-image OUT=/mnt/image-out \
             image/build-image.sh
+          echo "Disk after image build:"
+          df -h / /mnt
 
       - name: Publish image files
         if: success()
