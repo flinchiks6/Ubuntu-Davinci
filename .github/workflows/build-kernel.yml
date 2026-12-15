@@ -52,10 +52,12 @@ jobs:
           set -euo pipefail
           scripts/build/build-kernel.sh
           test -s "$WORK/kernel-fix.tar.gz"
-          tar -tzf "$WORK/kernel-fix.tar.gz" | grep -q '^boot/vmlinuz-7.1.0-sm7150fix$'
-          tar -tzf "$WORK/kernel-fix.tar.gz" | grep -q '^dtb/davinci-fix.dtb$'
-          tar -tzf "$WORK/kernel-fix.tar.gz" | grep -q '^dtb/davinci-fix-visionox.dtb$'
-          tar -tzf "$WORK/kernel-fix.tar.gz" | grep -q '^lib/modules/7.1.0-sm7150fix/'
+          tar -tzf "$WORK/kernel-fix.tar.gz" > "$WORK/kernel-files.txt"
+          grep -qx 'boot/vmlinuz-7.1.0-sm7150fix' "$WORK/kernel-files.txt"
+          grep -qx 'dtb/davinci-fix.dtb' "$WORK/kernel-files.txt"
+          grep -qx 'dtb/davinci-fix-visionox.dtb' "$WORK/kernel-files.txt"
+          grep -q '^lib/modules/7.1.0-sm7150fix/' "$WORK/kernel-files.txt"
+          rm -f "$WORK/kernel-files.txt"
           sha256sum "$WORK/kernel-fix.tar.gz" | tee "$WORK/SHA256SUMS"
           echo "KERNEL_PACKAGE_VALIDATED"
           df -h /
