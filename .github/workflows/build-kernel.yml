@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
-      WORK: /mnt/mi9t-build
+      WORK: /home/runner/mi9t-build
       SOURCE_COMMIT: 3c7f1c33cef24511f25cdcde338e4f7800cf60ea
     steps:
       - name: Free unused runner disk space
