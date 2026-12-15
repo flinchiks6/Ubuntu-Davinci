@@ -1,0 +1,61 @@
+name: Build Ubuntu GNOME for Xiaomi Mi 9T
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: davinci-gnome-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    env:
+      WORK: /mnt/mi9t-build
+    steps:
+      - name: Checkout upstream Mi 9T sources
+        uses: actions/checkout@v7
+        with:
+          repository: SheroAbi/mi9t-mainline-linux
+          ref: main
+          path: source
+
+      - name: Install build dependencies
+        run: |
+          df -h / /mnt
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential gcc-aarch64-linux-gnu bc bison flex libssl-dev \
+            libelf-dev git python3 debootstrap qemu-user-static binfmt-support \
+            e2fsprogs dosfstools mtools openssl curl libgnutls28-dev \
+            python3-setuptools python3-pyelftools swig
+          sudo install -d -o "$USER" "$WORK"
+
+      - name: Build device kernel
+        working-directory: source
+        run: |
+          set -euo pipefail
+          scripts/build/build-kernel.sh
+          test -s "$WORK/kernel-fix.tar.gz"
+
+      - name: Build Ubuntu GNOME image
+        working-directory: source
+        env:
+          IMAGE_PASSWORD: ci-temporary-password
+        run: |
+          set -euo pipefail
+          sudo -E KERNEL_TGZ="$WORK/kernel-fix.tar.gz" WORK=/mnt/mi9t-image OUT=/mnt/image-out \
+            image/build-image.sh
+
+      - name: Publish image files
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ubuntu-gnome-davinci
+          path: /mnt/image-out/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
