@@ -2,6 +2,11 @@ name: Build Ubuntu GNOME for Xiaomi Mi 9T
 
 on:
   workflow_dispatch:
+    inputs:
+      kernel_tag:
+        description: "Kernel Release tag (for example davinci-kernel-123456789)"
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -16,13 +21,27 @@ jobs:
     timeout-minutes: 330
     env:
       WORK: /mnt/mi9t-build
+      SOURCE_COMMIT: 3c7f1c33cef24511f25cdcde338e4f7800cf60ea
+      KERNEL_TAG: ${{ inputs.kernel_tag }}
+      IMAGE_PASSWORD: ${{ secrets.IMAGE_PASSWORD }}
     steps:
+      - name: Check required image password secret
+        run: |
+          set -euo pipefail
+          if [ -z "$IMAGE_PASSWORD" ]; then
+            echo "::error::Add IMAGE_PASSWORD in repository Settings > Secrets and variables > Actions before starting the image build."
+            exit 1
+          fi
+          if [ "${#IMAGE_PASSWORD}" -lt 8 ]; then
+            echo "::error::IMAGE_PASSWORD must contain at least 8 characters."
+            exit 1
+          fi
+
       - name: Free unused runner disk space
         run: |
           set -euo pipefail
           echo "Disk before cleanup:"
           df -h /
-          # These are preinstalled toolchains not used by this ARM64 Linux build.
           sudo rm -rf \
             /usr/local/lib/android \
             /usr/share/dotnet \
@@ -41,40 +60,46 @@ jobs:
             exit 1
           fi
 
-      - name: Checkout upstream Mi 9T sources
-        uses: actions/checkout@v7
+      - name: Checkout pinned Mi 9T source
+        uses: actions/checkout@v4
         with:
           repository: SheroAbi/mi9t-mainline-linux
-          ref: main
+          ref: ${{ env.SOURCE_COMMIT }}
           path: source
 
-      - name: Install build dependencies
+      - name: Download previously built kernel Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          df -h / /mnt
+          mkdir -p "$WORK"
+          gh release download "$KERNEL_TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --pattern kernel-fix.tar.gz \
+            --dir "$WORK"
+          gh release download "$KERNEL_TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --pattern SHA256SUMS \
+            --dir "$WORK"
+          (cd "$WORK" && sha256sum -c SHA256SUMS)
+          tar -tzf "$WORK/kernel-fix.tar.gz" | grep -q '^boot/vmlinuz-7.1.0-sm7150fix$'
+          tar -tzf "$WORK/kernel-fix.tar.gz" | grep -q '^lib/modules/7.1.0-sm7150fix/'
+          echo "Existing kernel package verified:"
+          ls -lh "$WORK/kernel-fix.tar.gz"
+
+      - name: Install image build dependencies
+        run: |
+          set -euo pipefail
           sudo apt-get update -qq
           sudo apt-get install -y -qq build-essential gcc-aarch64-linux-gnu bc bison flex libssl-dev \
             libelf-dev git python3 debootstrap qemu-user-static binfmt-support \
             e2fsprogs dosfstools mtools openssl curl libgnutls28-dev \
             python3-setuptools python3-pyelftools swig
           sudo apt-get clean
-          sudo install -d -o "$USER" "$WORK"
-          echo "Disk after dependencies:"
           df -h / /mnt
 
-      - name: Build device kernel
+      - name: Build Ubuntu GNOME image using the saved kernel
         working-directory: source
-        run: |
-          set -euo pipefail
-          scripts/build/build-kernel.sh
-          test -s "$WORK/kernel-fix.tar.gz"
-          echo "Disk after kernel build:"
-          df -h / /mnt
-
-      - name: Build Ubuntu GNOME image
-        working-directory: source
-        env:
-          IMAGE_PASSWORD: ci-temporary-password
         run: |
           set -euo pipefail
           sudo -E KERNEL_TGZ="$WORK/kernel-fix.tar.gz" WORK=/mnt/mi9t-image OUT=/mnt/image-out \
@@ -82,7 +107,7 @@ jobs:
           echo "Disk after image build:"
           df -h / /mnt
 
-      - name: Publish image files
+      - name: Publish image files as workflow artifact
         if: success()
         uses: actions/upload-artifact@v4
         with:
