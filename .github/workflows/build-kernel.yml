@@ -1,0 +1,73 @@
+name: Build and publish Mi 9T kernel
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: davinci-kernel-build
+  cancel-in-progress: false
+
+jobs:
+  kernel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    env:
+      WORK: /mnt/mi9t-build
+      SOURCE_COMMIT: 3c7f1c33cef24511f25cdcde338e4f7800cf60ea
+    steps:
+      - name: Free unused runner disk space
+        run: |
+          set -euo pipefail
+          df -h /
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc \
+            /usr/local/share/boost /usr/local/.ghcup /usr/share/swift \
+            /usr/local/share/chromium
+          sudo apt-get clean
+          sudo rm -rf /var/lib/apt/lists/*
+          df -h /
+
+      - name: Checkout pinned Mi 9T source
+        uses: actions/checkout@v4
+        with:
+          repository: SheroAbi/mi9t-mainline-linux
+          ref: ${{ env.SOURCE_COMMIT }}
+          path: source
+
+      - name: Install kernel build dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential gcc-aarch64-linux-gnu \
+            bc bison flex libssl-dev libelf-dev git
+          sudo apt-get clean
+          mkdir -p "$WORK"
+          df -h /
+
+      - name: Build and validate kernel package
+        working-directory: source
+        run: |
+          set -euo pipefail
+          scripts/build/build-kernel.sh
+          test -s "$WORK/kernel-fix.tar.gz"
+          tar -tzf "$WORK/kernel-fix.tar.gz" | grep -q '^boot/vmlinuz-7.1.0-sm7150fix$'
+          tar -tzf "$WORK/kernel-fix.tar.gz" | grep -q '^dtb/davinci-fix.dtb$'
+          tar -tzf "$WORK/kernel-fix.tar.gz" | grep -q '^dtb/davinci-fix-visionox.dtb$'
+          tar -tzf "$WORK/kernel-fix.tar.gz" | grep -q '^lib/modules/7.1.0-sm7150fix/'
+          sha256sum "$WORK/kernel-fix.tar.gz" | tee "$WORK/SHA256SUMS"
+          echo "KERNEL_PACKAGE_VALIDATED"
+          df -h /
+
+      - name: Publish kernel as a GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="davinci-kernel-${GITHUB_RUN_ID}"
+          gh release create "$TAG" "$WORK/kernel-fix.tar.gz" "$WORK/SHA256SUMS" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Mi 9T kernel 7.1.0-sm7150fix (${GITHUB_RUN_NUMBER})" \
+            --notes "Device: Xiaomi Mi 9T (davinci).\nSource: SheroAbi/mi9t-mainline-linux @ 3c7f1c33cef24511f25cdcde338e4f7800cf60ea.\nKernel package validated by CI.\nUse this exact tag as the kernel_tag input in the GNOME image workflow."
+          echo "Published release: $TAG"
