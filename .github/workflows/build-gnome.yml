@@ -20,7 +20,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 330
     env:
-      WORK: /mnt/mi9t-build
+      WORK: /home/runner/mi9t-build
+      IMAGE_WORK: /home/runner/mi9t-image
+      IMAGE_OUT: /home/runner/image-out
       SOURCE_COMMIT: 3c7f1c33cef24511f25cdcde338e4f7800cf60ea
       KERNEL_TAG: ${{ inputs.kernel_tag }}
       IMAGE_PASSWORD: ${{ secrets.IMAGE_PASSWORD }}
@@ -82,8 +84,9 @@ jobs:
             --pattern SHA256SUMS \
             --dir "$WORK"
           (cd "$WORK" && sha256sum -c SHA256SUMS)
-          tar -tzf "$WORK/kernel-fix.tar.gz" | grep -q '^boot/vmlinuz-7.1.0-sm7150fix$'
-          tar -tzf "$WORK/kernel-fix.tar.gz" | grep -q '^lib/modules/7.1.0-sm7150fix/'
+          tar -tzf "$WORK/kernel-fix.tar.gz" > "$WORK/kernel-files.txt"
+          grep -qx 'boot/vmlinuz-7.1.0-sm7150fix' "$WORK/kernel-files.txt"
+          grep -q '^lib/modules/7.1.0-sm7150fix/' "$WORK/kernel-files.txt"
           echo "Existing kernel package verified:"
           ls -lh "$WORK/kernel-fix.tar.gz"
 
@@ -102,7 +105,8 @@ jobs:
         working-directory: source
         run: |
           set -euo pipefail
-          sudo -E KERNEL_TGZ="$WORK/kernel-fix.tar.gz" WORK=/mnt/mi9t-image OUT=/mnt/image-out \
+          sudo -E KERNEL_TGZ="$WORK/kernel-fix.tar.gz" \
+            WORK="$IMAGE_WORK" OUT="$IMAGE_OUT" IMAGE_PASSWORD="$IMAGE_PASSWORD" \
             image/build-image.sh
           echo "Disk after image build:"
           df -h / /mnt
@@ -112,7 +116,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ubuntu-gnome-davinci
-          path: /mnt/image-out/*
+          path: /home/runner/image-out/*
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
