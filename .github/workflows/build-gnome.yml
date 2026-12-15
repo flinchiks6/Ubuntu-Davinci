@@ -105,7 +105,7 @@ jobs:
         working-directory: source
         run: |
           set -euo pipefail
-          sudo -E KERNEL_TGZ="$WORK/kernel-fix.tar.gz" \
+          sudo -E env KERNEL_TGZ="$WORK/kernel-fix.tar.gz" \
             WORK="$IMAGE_WORK" OUT="$IMAGE_OUT" IMAGE_PASSWORD="$IMAGE_PASSWORD" \
             image/build-image.sh
           echo "Disk after image build:"
