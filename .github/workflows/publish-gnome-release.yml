@@ -77,7 +77,7 @@ jobs:
           # The size check prevents attempting an upload beyond GitHub's 2 GiB asset limit.
           sudo apt-get update -qq
           sudo apt-get install -y -qq zip
-          zip -1 -r "$archive" image
+          (cd image && zip -1 -r "../$archive" .)
           size="$(stat -c '%s' "$archive")"
           echo "archive=$archive" >> "$GITHUB_OUTPUT"
           echo "size=$size" >> "$GITHUB_OUTPUT"
