@@ -1,0 +1,125 @@
+name: Publish existing Ubuntu GNOME image
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Successful GNOME image build run ID (does not start a new build)"
+        required: true
+        default: "49786733140"
+        type: string
+      release_tag:
+        description: "Tag for the firmware release"
+        required: true
+        default: "ubuntu-gnome-0.1.0"
+        type: string
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: publish-gnome-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Package and publish existing image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Download existing GNOME build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: ubuntu-gnome-davinci
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.run_id }}
+          path: image
+
+      - name: Validate downloaded image files
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Downloaded files:"
+          find image -maxdepth 2 -type f -printf '%P (%s bytes)\\n' | sort
+
+          test -n "$(find image -maxdepth 2 -type f -name '*.img' -print -quit)" || {
+            echo "::error::The selected artifact does not contain any .img files."
+            exit 1
+          }
+
+          for required in uboot.img esp.img rootfs.img; do
+            if [ ! -f "image/$required" ]; then
+              echo "::error::Required image is missing: $required"
+              exit 1
+            fi
+          done
+
+          if [ -f image/SHA256SUMS ]; then
+            (cd image && sha256sum -c SHA256SUMS)
+          else
+            echo "::warning::SHA256SUMS was not included in the artifact; generating checksums for the release package."
+            (cd image && sha256sum *.img > SHA256SUMS)
+          fi
+
+      - name: Create distributable ZIP
+        id: package
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          safe_tag="$(printf '%s' "$RELEASE_TAG" | tr -c 'A-Za-z0-9._-' '-')"
+          archive="Ubuntu-Davinci-GNOME-${safe_tag}.zip"
+
+          # Fast compression keeps the packaging-only workflow practical.
+          # The size check prevents attempting an upload beyond GitHub's 2 GiB asset limit.
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq zip
+          zip -1 -r "$archive" image
+          size="$(stat -c '%s' "$archive")"
+          echo "archive=$archive" >> "$GITHUB_OUTPUT"
+          echo "size=$size" >> "$GITHUB_OUTPUT"
+          ls -lh "$archive"
+
+          if [ "$size" -ge 2147483648 ]; then
+            echo "::error::The ZIP is $size bytes. GitHub Releases assets must be smaller than 2 GiB. The image needs a different distribution method."
+            exit 1
+          fi
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          ARCHIVE: ${{ steps.package.outputs.archive }}
+          SOURCE_RUN: ${{ inputs.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          title="Ubuntu Davinci GNOME ${RELEASE_TAG}"
+
+          notes="$(cat <<EOF
+          Ubuntu 24.04 LTS GNOME image for Xiaomi Mi 9T (davinci).
+
+          This release packages an already completed GitHub Actions artifact.
+          No kernel or root filesystem build is performed by this publishing workflow.
+
+          Source build run: https://github.com/${GITHUB_REPOSITORY}/actions/runs/${SOURCE_RUN}
+
+          Device: Xiaomi Mi 9T (davinci)
+          Architecture: ARM64
+
+          Verify the included SHA256SUMS before installation. Read the repository README and installer instructions carefully. Installation can erase device data.
+          EOF
+          )"
+
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release exists; updating its image asset."
+          else
+            gh release create "$RELEASE_TAG"               --repo "$GITHUB_REPOSITORY"               --title "$title"               --notes "$notes"
+          fi
+
+          gh release upload "$RELEASE_TAG" "$ARCHIVE"             --repo "$GITHUB_REPOSITORY"             --clobber
+
+          echo "Published $ARCHIVE to $RELEASE_TAG"
