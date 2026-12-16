@@ -101,6 +101,35 @@ jobs:
           sudo apt-get clean
           df -h / /mnt
 
+      - name: Patch and verify 4K-sector ESP filesystem
+        run: |
+          set -euo pipefail
+          image_script="source/image/build-image.sh"
+          old_line='mkfs.vfat -F 32 -n ESP "$ESP" >/dev/null'
+          new_line='mkfs.vfat -F 32 -S 4096 -n ESP "$ESP" >/dev/null'
+
+          matches="$(grep -Fxc "$old_line" "$image_script" || true)"
+          if [ "$matches" != "1" ]; then
+            echo "::error::Expected exactly one original ESP mkfs command; found $matches. Refusing to modify the source."
+            exit 1
+          fi
+
+          sed -i "s|$old_line|$new_line|" "$image_script"
+          grep -Fqx "$new_line" "$image_script"
+
+          test_image="$(mktemp)"
+          trap 'rm -f "$test_image"' EXIT
+          truncate -s 512M "$test_image"
+          mkfs.vfat -F 32 -S 4096 -n ESP "$test_image" >/dev/null
+
+          sector_size="$(python3 -c 'import struct,sys; f=open(sys.argv[1],"rb"); f.seek(11); print(struct.unpack("<H",f.read(2))[0])' "$test_image")"
+          if [ "$sector_size" != "4096" ]; then
+            echo "::error::ESP test image reports $sector_size-byte sectors, expected 4096."
+            exit 1
+          fi
+          fsck.fat -n "$test_image"
+          echo "ESP 4K-sector format verified; upstream build script patched in the runner workspace."
+
       - name: Build Ubuntu GNOME image using the saved kernel
         working-directory: source
         run: |
