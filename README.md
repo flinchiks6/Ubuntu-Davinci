@@ -45,24 +45,41 @@ The project builds on the mainline Linux work for the device and packages the ke
 | Mainline-based device kernel | Built and packaged |
 | Automated image build | GitHub Actions |
 | Automated kernel release | GitHub Releases |
-| Full image published as a Release asset | Not currently configured |
+| Full GNOME image published as a Release asset | Available — `ubuntu-gnome-0.1.0` |
 
-The GNOME image build currently uploads its output as a GitHub Actions artifact. Artifacts are temporary and expire after **7 days**. The Releases page currently contains the separately packaged kernel build; it should not be mistaken for a complete installable Ubuntu image.
+The complete Ubuntu GNOME image is now published as a permanent GitHub Release asset. The release contains the three install images and a `SHA256SUMS` file. GitHub Actions artifacts remain available for intermediate builds, but the published Release is the recommended download for users.
 
 ## Downloads
 
 <div align="center">
 
-[![Kernel releases](https://img.shields.io/badge/Download-Kernel%20releases-6f42c1?style=for-the-badge&logo=github)](https://github.com/flinchiks6/Ubuntu-Davinci/releases)
-[![Builds](https://img.shields.io/badge/View-GNOME%20builds- E95420?style=for-the-badge&logo=github)](https://github.com/flinchiks6/Ubuntu-Davinci/actions/workflows/build-gnome.yml)
+[![Download Ubuntu GNOME](https://img.shields.io/badge/Download-Ubuntu%20GNOME-E95420?style=for-the-badge&logo=ubuntu&logoColor=white)](https://github.com/flinchiks6/Ubuntu-Davinci/releases/download/ubuntu-gnome-0.1.0/Ubuntu-Davinci-GNOME-ubuntu-gnome-0.1.0.zip)
+[![All releases](https://img.shields.io/badge/View-all%20releases-333333?style=for-the-badge&logo=github)](https://github.com/flinchiks6/Ubuntu-Davinci/releases)
 
 </div>
 
-- **Kernel package:** available from [GitHub Releases](https://github.com/flinchiks6/Ubuntu-Davinci/releases).
-- **Full GNOME image:** currently available from the successful [Build Ubuntu GNOME workflow](https://github.com/flinchiks6/Ubuntu-Davinci/actions/workflows/build-gnome.yml), under its Artifacts section.
-- **Installer application:** see the [Ubuntu Davinci Installer releases](https://github.com/flinchiks6/ubuntu-davinci-test/releases).
+### Ubuntu 24.04 LTS GNOME — `ubuntu-gnome-0.1.0`
 
-Do not use an expired or incomplete build artifact as installation media.
+<badge>Published release</badge>
+
+- **Device:** Xiaomi Mi 9T (`davinci`)
+- **Architecture:** ARM64
+- **Archive:** `Ubuntu-Davinci-GNOME-ubuntu-gnome-0.1.0.zip`
+- **Size:** approximately 1.34 GiB
+- **Download:** [Direct ZIP download](https://github.com/flinchiks6/Ubuntu-Davinci/releases/download/ubuntu-gnome-0.1.0/Ubuntu-Davinci-GNOME-ubuntu-gnome-0.1.0.zip)
+- **Release notes:** [ubuntu-gnome-0.1.0](https://github.com/flinchiks6/Ubuntu-Davinci/releases/tag/ubuntu-gnome-0.1.0)
+
+The ZIP contains `uboot.img`, `esp.img`, `rootfs.img`, and `SHA256SUMS`. Verify the images using the included checksum file before installation.
+
+### Kernel package
+
+Kernel packages are published separately in [GitHub Releases](https://github.com/flinchiks6/Ubuntu-Davinci/releases). The kernel release used for the current GNOME image is [`davinci-kernel-49646860702`](https://github.com/flinchiks6/Ubuntu-Davinci/releases/tag/davinci-kernel-49646860702).
+
+### Installer application
+
+For guided installation, see the [Ubuntu Davinci Installer releases](https://github.com/flinchiks6/ubuntu-davinci-test/releases).
+
+> **Important:** Download the complete GNOME ZIP above for a ready-to-flash system. A kernel package by itself is not a complete Ubuntu image.
 
 ## Device information
 
@@ -91,7 +108,7 @@ The project uses GitHub Actions to keep the kernel and root filesystem image bui
 2. Select **Run workflow**.
 3. Enter the tag of a kernel release in the `kernel_tag` field (for example, `davinci-kernel-...`).
 4. Start the workflow and wait for it to finish successfully.
-5. Download the `ubuntu-gnome-davinci` artifact from the completed run.
+5. The publishing workflow can package a completed image artifact into a permanent GitHub Release. For normal installation, download the published GNOME ZIP from the [Releases page](https://github.com/flinchiks6/Ubuntu-Davinci/releases/latest).
 
 The workflow requires an `IMAGE_PASSWORD` repository Actions secret. Configure it under **Settings → Secrets and variables → Actions**. The secret is used during image creation; never put its value in source files, commits, issues, or chat messages.
 
