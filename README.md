@@ -49,6 +49,16 @@ The project builds on the mainline Linux work for the device and packages the ke
 
 The complete Ubuntu GNOME image is now published as a permanent GitHub Release asset. The release contains the three install images and a `SHA256SUMS` file. GitHub Actions artifacts remain available for intermediate builds, but the published Release is the recommended download for users.
 
+## Known issues
+
+The following issues have been observed on the current device build:
+
+- **Bluetooth:** turning Bluetooth off may cause the system to crash.
+- **Brightness:** rapidly changing the brightness level may produce graphical artifacts.
+- **Display:** after the screen is turned off, the system may become unresponsive. Recovery currently requires a forced reboot.
+
+The display issue is the most disruptive. Until it is fixed, avoid turning the screen off during use. These observations may change as the port develops.
+
 ## Downloads
 
 <div align="center">
