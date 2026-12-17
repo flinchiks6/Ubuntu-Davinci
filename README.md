@@ -59,6 +59,8 @@ The following issues have been observed on the current device build:
 
 The display issue is the most disruptive. Until it is fixed, avoid turning the screen off during use. These observations may change as the port develops.
 
+- **USB OTG:** an OTG device is detected only if it is connected before the system/kernel initializes. Connecting an OTG device after Ubuntu has fully booted currently produces no response.
+
 ## Downloads
 
 <div align="center">
