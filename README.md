@@ -60,7 +60,6 @@ The complete Ubuntu GNOME image is now published as a permanent GitHub Release a
 
 ### Ubuntu 24.04 LTS GNOME — `ubuntu-gnome-0.1.0`
 
-<badge>Published release</badge>
 
 - **Device:** Xiaomi Mi 9T (`davinci`)
 - **Architecture:** ARM64
